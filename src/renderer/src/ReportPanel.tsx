@@ -11,19 +11,19 @@ export function ReportPanel({ report, connection, active }: Props): React.JSX.El
 	const [saved, setSaved] = useState<string>();
 	const [error, setError] = useState<string>();
 	const [customMods, setCustomMods] = useState<JourneyReport["customMods"]>();
+	// The report carries the date of its last change on purpose.
+	// oxlint-disable-next-line react/purity
 	const markdown = useMemo(() => buildReportMarkdown({ ...report, customMods, generatedAt: new Date() }), [report, customMods]);
 
 	// Mods replaced by hand are never carried over: the report names those still active in the old server.
 	const oldServerPath = report.oldServerPath;
 	useEffect(() => {
 		if (!active || !connection.host || !oldServerPath.startsWith("/")) return;
-		let current = true;
+		const abort = new AbortController();
 		api.activeCustomMods(connection, oldServerPath)
-			.then((mods) => current && setCustomMods(mods))
-			.catch((caught: unknown) => current && setCustomMods({ error: messageOf(caught) }));
-		return () => {
-			current = false;
-		};
+			.then((mods) => !abort.signal.aborted && setCustomMods(mods))
+			.catch((caught: unknown) => !abort.signal.aborted && setCustomMods({ error: messageOf(caught) }));
+		return () => abort.abort();
 	}, [active, connection, oldServerPath]);
 
 	const save = async (): Promise<void> => {
