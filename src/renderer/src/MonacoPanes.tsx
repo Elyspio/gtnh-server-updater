@@ -99,6 +99,7 @@ export function ThreeWayMergeEditor({ oldText, newText, value, path, onChange }:
 	const editors = useRef<Editors>(undefined);
 	const decorations = useRef<Decorations>(undefined);
 	const fillerZones = useRef<Record<keyof Editors, string[]>>({ old: [], result: [], new: [] });
+	const syncing = useRef(false);
 	const [position, setPosition] = useState<{ kind: string; index: number }>({ kind: "conflict", index: -1 });
 
 	const oldLines = useMemo(() => oldText.split("\n"), [oldText]);
@@ -158,7 +159,6 @@ export function ThreeWayMergeEditor({ oldText, newText, value, path, onChange }:
 		editors.current = panes;
 		decorations.current = { old: panes.old.createDecorationsCollection(), result: panes.result.createDecorationsCollection(), new: panes.new.createDecorationsCollection() };
 
-		let syncing = false;
 		const subscriptions = [
 			models.result.onDidChangeContent(() => emitChange(models.result.getValue())),
 			...(["old", "new"] as const).map((side) =>
@@ -168,12 +168,12 @@ export function ThreeWayMergeEditor({ oldText, newText, value, path, onChange }:
 			),
 			...(["old", "result", "new"] as const).map((source) =>
 				panes[source].onDidScrollChange((event) => {
-					if (syncing || !(event.scrollTopChanged || event.scrollLeftChanged)) return;
-					syncing = true;
+					if (syncing.current || !(event.scrollTopChanged || event.scrollLeftChanged)) return;
+					syncing.current = true;
 					try {
 						syncScroll(panes, source);
 					} finally {
-						syncing = false;
+						syncing.current = false;
 					}
 				})
 			),
